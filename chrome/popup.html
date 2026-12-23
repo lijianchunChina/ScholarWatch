@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>ScholarWatch · 论文审核</title>
+  <link rel="stylesheet" href="popup.css">
+  <link rel="icon" href="icons/32.png">
+</head>
+<body>
+<main>
+<header>
+  <img alt="" src="icons/48.png" width="32" height="32">
+  <div class="brand"><h1>论文审核</h1><a id="owner" target="_blank" rel="noopener noreferrer">Scholar 主页 ↗</a></div>
+  <button id="refresh" title="立即检查"><svg viewBox="0 0 24 24"><path d="M20.5 5v6h-6M20 10a8.4 8.4 0 1 0-1 7"/></svg><span>立即检查</span></button>
+  <button class="plain" id="prefs" title="作者与单位、定时设置" aria-label="检查设置" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 7h4m4.5 0H21M3 17h10m4.5 0H21"/><circle cx="9.25" cy="7" r="2.4"/><circle cx="15.25" cy="17" r="2.4"/></svg></button>
+</header>
+<div id="options" hidden>
+  <div id="intro" hidden>
+    <h2>设置第一位作者</h2>
+    <p>填写论文上的英文署名，粘贴公开的 Scholar 个人主页链接。保存后开始检查。</p>
+  </div>
+  <nav aria-label="设置分类">
+    <button id="editorTab" aria-pressed="true">作者与单位</button>
+    <button id="timerTab" aria-pressed="false">定时与提醒</button>
+  </nav>
+  <form id="editor" autocomplete="off">
+    <div class="formBody">
+      <div class="sectionTitle">
+        <h2 id="authorHeading">论文署名</h2><button type="button" id="newAuthor" class="text">＋ 新增作者</button>
+      </div>
+      <div class="nameLabels"><span>名 · Given name</span><span>姓 · Family name</span></div>
+      <div id="names"></div>
+      <button type="button" class="text" id="moreNames">＋ 添加同一作者的其他署名</button>
+      <div class="sectionTitle"><h2>工作单位</h2><button type="button" class="text" id="moreUnits">＋ 添加单位</button></div>
+      <div id="units"></div>
+      <p>请填英文单位名。匹配任一单位即可，留空则不限。</p>
+      <div class="sectionTitle"><label for="profile">Scholar 主页链接或 ID</label><a id="viewProfile" target="_blank" rel="noopener noreferrer">查看主页 ↗</a></div>
+      <input id="profile" type="text" placeholder="粘贴 Google Scholar 个人主页链接" spellcheck="false" required>
+      <details id="advanced"><summary>主页显示名与论文署名不同？</summary>
+        <label for="alternate">Scholar 主页显示名（可选）</label>
+        <input id="alternate" type="text" maxlength="150" placeholder="用于核对主页，例如中文姓名">
+      </details>
+      <button type="button" class="text danger" id="removeAuthor" hidden>停止监测这位作者</button>
+      <div class="removePrompt" id="removePrompt" hidden>
+        <p>将停止监测并移除这份清单。不会更改 Scholar 主页。</p>
+        <button type="button" id="keepAuthor">保留</button>
+        <button type="button" id="confirmRemove" class="danger">确认移除</button>
+      </div>
+    </div>
+    <p id="changeHint" class="caution" hidden></p>
+    <p id="validation" role="alert" hidden></p>
+    <div class="actions"><button type="button" id="exitEditor">取消</button><a id="openSetup" hidden href="popup.html?full" target="_blank" rel="noopener">在新标签页填写 ↗</a><button type="submit" class="primary" id="saveAuthor">保存并检查</button></div>
+  </form>
+  <form hidden id="timing">
+    <div class="formBody">
+      <label class="row">每周自动检查<input type="checkbox" name="enabled"></label>
+      <div id="calendar">
+        <select name="day" aria-label="每周几">
+          <option value="1">周一</option><option value="2">周二</option><option value="3">周三</option>
+          <option value="4">周四</option><option value="5">周五</option><option value="6">周六</option><option value="0">周日</option>
+        </select>
+        <input type="time" name="time" aria-label="检查时间" required>
+      </div>
+      <label class="row">新候选或检查失败时通知我<input type="checkbox" name="notify"></label>
+      <p>按本机时间检查所有监测中的作者。错过检查时，下次启动 Chrome 会补查。图标显示待审核总数。</p>
+      <details><summary>检索范围和数据使用</summary>
+        <p>从 2025 年到明年，按所填署名和单位查 PubMed。接口不可用时改查 Europe PMC。</p>
+        <p>比对每位作者 Scholar 公开主页最新的 100 条记录。连接失败或跳转时，会临时打开对应主页核对题名。记录仅保存在当前浏览器中。</p>
+      </details>
+    </div>
+    <div class="actions"><button type="button" id="cancel">取消</button><button type="submit" class="primary">保存设置</button></div>
+  </form>
+</div>
+<div id="results">
+  <label id="selectBar" hidden>切换作者<select id="who" aria-label="切换作者"></select></label>
+  <nav aria-label="筛选论文">
+    <button data-kind="pending" aria-pressed="true">待审核 <span></span></button>
+    <button data-kind="matched">已匹配 <span></span></button>
+    <button data-kind="correction">勘误等 <span></span></button>
+    <button data-kind="ignored">已忽略 <span></span></button>
+  </nav>
+  <div id="error" role="alert" hidden></div>
+  <div id="summary" role="status">正在读取检查结果…</div>
+  <div id="list"></div>
+  <p id="tip" hidden>请使用有权管理该主页的账号，在 Scholar 核对后勾选添加。</p>
+</div>
+<div hidden id="message" role="status"></div>
+<footer><div><div id="last"></div><div id="next"></div></div><span class="version">v1.3.0</span><a href="popup.html?full" id="full" target="_blank" rel="noopener">展开清单 ↗</a></footer>
+</main>
+<script type="module" src="popup.mjs"></script>
+</body></html>
