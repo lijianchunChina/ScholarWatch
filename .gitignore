@@ -1,0 +1,13 @@
+.DS_Store
+._*
+node_modules/
+dist/
+*.log
+*.zip
+*.pem
+*.crx
+*.env
+.env*
+*.local
+snapshot*.json
+state*.json
