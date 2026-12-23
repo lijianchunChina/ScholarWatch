@@ -1,3 +1,5 @@
+import {DEFAULT_PERIOD,periodSpec} from './schedule.mjs';
+
 // All user-editable search terms are plain data, never PubMed operators or arbitrary URLs.
 const ID = /^[A-Za-z0-9_-]{12}$/;
 const clean = s => typeof s === 'string' ? s.normalize('NFC').trim().replace(/\s+/gu,' ') : '';
@@ -46,7 +48,11 @@ export function identity(raw) {
   if (names.length>12 || units.length>20 || encodeURIComponent(JSON.stringify({names,units})).length>5700) {
     throw new Error('检索条件过长，请精简署名或单位名称。');
   }
-  return {user,names,units,owner};
+  const period=periodSpec(raw.period);
+  const result={user,names,units,owner};
+  // Omit the default to retain the exact prior query key on upgrade.
+  if (period.from!==DEFAULT_PERIOD.from || period.to!==DEFAULT_PERIOD.to) result.period=period;
+  return result;
 }
 
 export const displayName = target => target.names[0].given+' '+target.names[0].family;
@@ -65,7 +71,7 @@ export function unitMatches(target,affiliations) {
   return !target.units.length || (affiliations || []).some(a=>target.units.some(u=>fold(a).includes(fold(u))));
 }
 export function queryKey(target) {
-  const {user,names,units,owner}=identity(target);
+  const {user,names,units,owner,period}=identity(target);
   return JSON.stringify([user, names.map(n=>(n.given+'\n'+n.family).toLowerCase()).sort(),
-    units.map(s=>s.toLowerCase()).sort(),key(owner)]);
+    units.map(s=>s.toLowerCase()).sort(),key(owner),...(period ? [period.from,period.to] : [])]);
 }

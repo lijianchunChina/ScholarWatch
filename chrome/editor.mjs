@@ -1,5 +1,36 @@
 import {identity,displayName,profileId,profileLink,queryKey,isTargetName} from './identity.mjs';
+import {DEFAULT_PERIOD,localDay,publicationRange,periodLabel} from './schedule.mjs';
 const $=id=>document.getElementById(id);
+
+function readPeriod() {
+  const mode=$('endMode').value;
+  const period={from:$('fromDate').value,to:mode==='fixed'?$('toDate').value:mode};
+  publicationRange(period);
+  return period;
+}
+function showPeriod(period=DEFAULT_PERIOD) {
+  $('fromDate').value=period.from;
+  const fixed=!['today','nextYear'].includes(period.to);
+  $('endMode').value=fixed?'fixed':period.to;
+  $('toDate').value=fixed?period.to:localDay();
+}
+function previewPeriod() {
+  const fixed=$('endMode').value==='fixed';
+  $('fixedEnd').hidden=!fixed;
+  $('toDate').disabled=!fixed;
+  const preview=$('datePreview');
+  try {
+    const period=readPeriod();
+    const {from,to}=publicationRange(period);
+    $('periodBrief').textContent=periodLabel(period);
+    preview.textContent=from+' 至 '+to+'，含首尾两天。';
+    preview.classList.remove('invalid');
+  } catch(e) {
+    $('periodBrief').textContent='请检查日期';
+    preview.textContent=e.message;
+    preview.classList.add('invalid');
+  }
+}
 
 function field(label, value, maxLength) {
   const input=document.createElement('input');
@@ -43,7 +74,7 @@ function getTarget() {
     return {given:first.value.trim(),family:last.value.trim()};
   }).filter(n=>n.given||n.family);
   const units=[...$('units').querySelectorAll('input')].map(n=>n.value.trim());
-  return identity({user:$('profile').value,names,units,owner:$('alternate').value});
+  return identity({user:$('profile').value,names,units,owner:$('alternate').value,period:readPeriod()});
 }
 export function setupEditor({close,send}) {
   let original, adding, count;
@@ -54,6 +85,7 @@ export function setupEditor({close,send}) {
   }
   function preview() {
     error();
+    previewPeriod();
     let id, hint='';
     try {id=profileId($('profile').value);} catch {}
     $('viewProfile').hidden=!id;
@@ -82,6 +114,8 @@ export function setupEditor({close,send}) {
   }
   function populate(add) {
     adding=add;
+    $('paperPeriod').open=false;
+    showPeriod(add ? DEFAULT_PERIOD : original.period);
     $('authorHeading').textContent=adding && count?'新增作者':'论文署名';
     $('newAuthor').hidden=!count;
     $('exitEditor').hidden=!count;
@@ -103,6 +137,11 @@ export function setupEditor({close,send}) {
     editor.querySelector('.formBody').scrollTop=0;
     preview();
   }
+  const preset=period=>{showPeriod(period);preview();};
+  $('since2020').onclick=()=>preset({from:'2020-01-01',to:'today'});
+  $('sinceJanuary').onclick=()=>preset({from:localDay().slice(0,4)+'-01-01',to:'today'});
+  $('resetPeriod').onclick=()=>preset(DEFAULT_PERIOD);
+  $('endMode').onchange=preview;
   $('moreNames').onclick=()=>addName({},true);
   $('moreUnits').onclick=()=>addUnit('',true);
   $('newAuthor').onclick=()=>populate(!adding);
@@ -124,6 +163,12 @@ export function setupEditor({close,send}) {
   editor.onsubmit=async event=>{
     event.preventDefault();
     error();
+    try {readPeriod();}
+    catch(e) {
+      $('paperPeriod').open=true;
+      editor.querySelector('.formBody').scrollTop=0;
+      error(e.message);return;
+    }
     try {await commit(adding?'add':'edit',getTarget());}
     catch(e){error(e.message);}
   };

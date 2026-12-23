@@ -14,7 +14,7 @@
   <img alt="" src="icons/48.png" width="32" height="32">
   <div class="brand"><h1>论文审核</h1><a id="owner" target="_blank" rel="noopener noreferrer">Scholar 主页 ↗</a></div>
   <button id="refresh" title="立即检查"><svg viewBox="0 0 24 24"><path d="M20.5 5v6h-6M20 10a8.4 8.4 0 1 0-1 7"/></svg><span>立即检查</span></button>
-  <button class="plain" id="prefs" title="作者与单位、定时设置" aria-label="检查设置" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 7h4m4.5 0H21M3 17h10m4.5 0H21"/><circle cx="9.25" cy="7" r="2.4"/><circle cx="15.25" cy="17" r="2.4"/></svg></button>
+  <button class="plain" id="prefs" title="作者、单位与检索设置" aria-label="检查设置" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 7h4m4.5 0H21M3 17h10m4.5 0H21"/><circle cx="9.25" cy="7" r="2.4"/><circle cx="15.25" cy="17" r="2.4"/></svg></button>
 </header>
 <div id="options" hidden>
   <div id="intro" hidden>
@@ -27,6 +27,24 @@
   </nav>
   <form id="editor" autocomplete="off">
     <div class="formBody">
+      <details id="paperPeriod">
+        <summary><strong>论文发表时间</strong><span id="periodBrief"></span></summary>
+        <div class="periodChoices">
+          <button type="button" id="since2020">2020 年至今</button>
+          <button type="button" id="sinceJanuary">今年至今</button>
+          <button type="button" id="resetPeriod">恢复默认</button>
+        </div>
+        <div class="dateRow">
+          <label>开始日期<input type="date" id="fromDate" min="1000-01-01" max="9999-12-31"></label>
+          <label>结束日期<select id="endMode">
+            <option value="today">至今（自动更新）</option>
+            <option value="fixed">指定日期</option>
+            <option value="nextYear">明年 12 月 31 日</option>
+          </select></label>
+        </div>
+        <label id="fixedEnd" hidden>指定结束日期<input type="date" id="toDate" min="1000-01-01" max="9999-12-31"></label>
+        <p id="datePreview" aria-live="polite"></p>
+      </details>
       <div class="sectionTitle">
         <h2 id="authorHeading">论文署名</h2><button type="button" id="newAuthor" class="text">＋ 新增作者</button>
       </div>
@@ -66,15 +84,19 @@
       <label class="row">新候选或检查失败时通知我<input type="checkbox" name="notify"></label>
       <p>按本机时间检查所有监测中的作者。错过检查时，下次启动 Chrome 会补查。图标显示待审核总数。</p>
       <details><summary>检索范围和数据使用</summary>
-        <p>从 2025 年到明年，按所填署名和单位查 PubMed。接口不可用时改查 Europe PMC。</p>
+        <p>点清单上方的“发表时间”可单独修改每位作者的日期范围。按所填署名和单位查 PubMed，服务不可用时改查 Europe PMC。</p>
         <p>比对每位作者 Scholar 公开主页最新的 100 条记录。连接失败或跳转时，会临时打开对应主页核对题名。记录仅保存在当前浏览器中。</p>
       </details>
     </div>
-    <div class="actions"><button type="button" id="cancel">取消</button><button type="submit" class="primary">保存设置</button></div>
+    <div class="actions"><button type="button" id="cancel">取消</button><button type="submit" class="primary" id="saveTimer">保存设置</button></div>
   </form>
 </div>
 <div id="results">
   <label id="selectBar" hidden>切换作者<select id="who" aria-label="切换作者"></select></label>
+  <button type="button" id="changePeriod" title="修改论文发表时间">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
+    <span>发表时间</span><span id="periodText"></span><span class="editPeriod">修改 ›</span>
+  </button>
   <nav aria-label="筛选论文">
     <button data-kind="pending" aria-pressed="true">待审核 <span></span></button>
     <button data-kind="matched">已匹配 <span></span></button>
@@ -87,7 +109,7 @@
   <p id="tip" hidden>请使用有权管理该主页的账号，在 Scholar 核对后勾选添加。</p>
 </div>
 <div hidden id="message" role="status"></div>
-<footer><div><div id="last"></div><div id="next"></div></div><span class="version">v1.3.0</span><a href="popup.html?full" id="full" target="_blank" rel="noopener">展开清单 ↗</a></footer>
+<footer><div><div id="last"></div><div id="next"></div></div><span class="version">v1.4.0</span><a href="popup.html?full" id="full" target="_blank" rel="noopener">展开清单 ↗</a></footer>
 </main>
 <script type="module" src="popup.mjs"></script>
 </body></html>

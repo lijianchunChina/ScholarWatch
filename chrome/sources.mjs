@@ -1,9 +1,9 @@
 // Public bibliographic data only. No cookies, credentials, or Scholar search requests.
 import {identity, profilePage, isTargetAuthor, ownerMatches} from './identity.mjs';
+import {publicationRange, validateRange} from './schedule.mjs';
 
 const NCBI = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/';
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search';
-const START = 2025;
 const LIMIT = 1000;
 
 async function download(url, kind) {
@@ -122,6 +122,19 @@ export function parseProfile(htmlString, target) {
   return {titles, limited};
 }
 
+const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+
+// The electronic release can be in the search window even when the issue is later.
+function electronicDay(node) {
+  const year = text(node, 'Year'), month = text(node, 'Month'), day = text(node, 'Day');
+  if (!/^[1-9]\d{3}$/.test(year) || !/^\d{1,2}$/.test(day)) return '';
+  const m = /^\d{1,2}$/.test(month) ? Number(month) : months.indexOf(month) + 1;
+  if (m < 1 || m > 12) return '';
+  const value = year + '-' + String(m).padStart(2, '0') + '-' + day.padStart(2, '0');
+  const normalized = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(normalized.getTime()) && normalized.toISOString().startsWith(value) ? value : '';
+}
+
 function paper(config, {pmid, doi, title, journal, year, month, day, people, types}) {
   const authors = [], units = new Set();
   for (const {first, last, affiliations} of people) {
@@ -136,7 +149,6 @@ function paper(config, {pmid, doi, title, journal, year, month, day, people, typ
   if (!/^\d+$/.test(pmid) || !title || !authors.length) throw new Error('文献缺少 PMID、题名或作者');
   const correction = types.some(t => /^(published erratum|erratum|correction|corrigendum|retraction of publication)$/i.test(t))
     || /^\[?(?:(?:author |publisher )?correction|corrigendum|erratum|retraction)(?:\s+(?:to|for|of)\b|:)/i.test(title);
-  const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
   const m = Number(month) || months.indexOf(month) + 1;
   year = String(year || '');
   let pubdate = year;
@@ -161,8 +173,9 @@ export function parsePubmed(xmlString, target) {
   return Array.from(articles, node => {
     const work = node.querySelector('MedlineCitation > Article');
     if (!work) throw new Error('PubMed 缺少文章信息');
-    const date = work.querySelector('Journal > JournalIssue > PubDate') || work.querySelector('ArticleDate');
-    return paper(config, {
+    const issue = work.querySelector('Journal > JournalIssue > PubDate');
+    const date = issue || work.querySelector('ArticleDate');
+    const entry = paper(config, {
       pmid: text(node, 'MedlineCitation > PMID'),
       doi: text(node, 'PubmedData > ArticleIdList > ArticleId[IdType="doi"]') || text(work, 'ELocationID[EIdType="doi"]'),
       title: text(work, 'ArticleTitle') || text(work, 'VernacularTitle'),
@@ -176,31 +189,52 @@ export function parsePubmed(xmlString, target) {
       })),
       types: Array.from(work.querySelectorAll('PublicationTypeList > PublicationType'), t => t.textContent.trim())
     });
+    const electronic = issue && work.querySelector('ArticleDate[DateType="Electronic"]');
+    if (electronic && entry.pubdate) {
+      const onlineDate = electronicDay(electronic);
+      if (onlineDate && onlineDate !== entry.pubdate) entry.onlineDate = onlineDate;
+    }
+    return entry;
   });
 }
 
 function complete(ids, count) {
   const valid = Number.isSafeInteger(count) || (typeof count === 'string' && /^(0|[1-9]\d*)$/.test(count));
   if (valid && Number(count) > LIMIT) {
-    throw Object.assign(new Error('检索结果超过 ' + LIMIT + ' 篇，请增加单位或使用更完整的署名'), {overLimit:true});
+    throw Object.assign(new Error('检索结果超过 ' + LIMIT + ' 篇，请缩短发表时间范围、增加单位或使用更完整的署名'), {overLimit:true});
   }
   return valid && Array.isArray(ids) && ids.length === Number(count)
     && new Set(ids).size === ids.length && ids.every(id => typeof id === 'string' && /^\d+$/.test(id));
 }
 
-function queryFor(config, end, europePMC) {
+function wholeYears({from, to}) {
+  return from.endsWith('-01-01') && to.endsWith('-12-31');
+}
+
+function dateFilter(range, europePMC) {
+  const {from, to} = range;
+  if (wholeYears(range)) {
+    const start = from.slice(0, 4), end = to.slice(0, 4);
+    return europePMC ? 'PUB_YEAR:[' + start + ' TO ' + end + ']' : start + ':' + end + '[dp]';
+  }
+  // Use the supplied calendar days verbatim. UTC conversion could move either boundary.
+  return europePMC ? 'FIRST_PDATE:[' + from + ' TO ' + to + ']' :
+    from.replaceAll('-', '/') + ':' + to.replaceAll('-', '/') + '[dp]';
+}
+
+function queryFor(config, range, europePMC) {
   const names = config.names.map(({family, given}) => family + ' ' + given);
   const group = (values, prefix, suffix) => '(' + values.map(value => prefix + '"' + value + '"' + suffix).join(' OR ') + ')';
   const parts = europePMC ? ['SRC:MED', group(names, 'AUTH:', '')] : [group(names, '', '[Full Author Name]')];
   if (config.units.length) {
     parts.push(europePMC ? group(config.units, 'AFF:', '') : group(config.units, '', '[Affiliation]'));
   }
-  parts.push(europePMC ? 'PUB_YEAR:[' + START + ' TO ' + end + ']' : START + ':' + end + '[dp]');
+  parts.push(dateFilter(range, europePMC));
   return parts.join(' AND ');
 }
 
-async function ncbi(config, end) {
-  const term = queryFor(config, end, false);
+async function ncbi(config, range) {
+  const term = queryFor(config, range, false);
   const params = {db: 'pubmed', tool: 'ScholarWatch'};
   const url = NCBI + 'esearch.fcgi?' + new URLSearchParams({...params, term, retmode: 'json', retmax: LIMIT});
   const data = JSON.parse(await download(url, 'json'));
@@ -221,8 +255,8 @@ async function ncbi(config, end) {
   return papers;
 }
 
-async function europe(config, end) {
-  const query = queryFor(config, end, true);
+async function europe(config, range) {
+  const query = queryFor(config, range, true);
   const url = EPMC + '?' + new URLSearchParams({query, format: 'json', resultType: 'core', pageSize: LIMIT});
   const data = JSON.parse(await download(url, 'json'));
   const entries = data.resultList?.result;
@@ -240,22 +274,22 @@ async function europe(config, end) {
   }));
 }
 
-async function publications(config) {
-  const end = new Date().getFullYear() + 1;
+async function publications(config, range) {
   try {
-    return {source: 'PubMed', papers: await ncbi(config, end)};
+    return {source: 'PubMed', papers: await ncbi(config, range)};
   } catch (primary) {
     if (primary.overLimit) throw primary;
     try {
-      return {source: 'Europe PMC', papers: await europe(config, end)};
+      return {source: 'Europe PMC', papers: await europe(config, range)};
     } catch (backup) {
       throw new Error('PubMed 检索失败（' + primary.message + '），Europe PMC 检索失败（' + backup.message + '）');
     }
   }
 }
 
-export async function fetchAll({allowProfileTab=false, target}={}) {
+export async function fetchAll({allowProfileTab=false, target, range}={}) {
   const config = identity(target);
+  const period = range === undefined ? publicationRange(config.period) : validateRange(range);
   const profile = download(profilePage(config), 'html').then(html => parseProfile(html, config)).catch(error => {
     // Only a transport failure or an opaque redirect can use the normal profile page.
     // Never retry an explicit denial, rate limit, challenge or unverified DOM this way.
@@ -264,6 +298,6 @@ export async function fetchAll({allowProfileTab=false, target}={}) {
     }
     throw new Error('Scholar 主页读取失败（' + error.message + '）');
   });
-  const [articles, page] = await Promise.all([publications(config), profile]);
+  const [articles, page] = await Promise.all([publications(config, period), profile]);
   return {...articles, ...page};
 }

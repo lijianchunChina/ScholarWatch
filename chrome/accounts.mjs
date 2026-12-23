@@ -1,4 +1,5 @@
 import {identity,profileLink,queryKey} from './identity.mjs';
+import {publicationRange} from './schedule.mjs';
 import {classify} from './core.mjs';
 
 // Fresh installations have no profile, no queue and no scheduled network requests.
@@ -51,6 +52,7 @@ export function changeAuthor(raw, msg) {
   }
   if (!['add','edit'].includes(msg.action)) throw new Error('无效设置操作');
   const target=identity(msg.target);
+  publicationRange(target.period);
   if (entries.some((e,n)=>i!==n && e.target.user===target.user)) throw new Error('这个主页已在列表中，请直接编辑对应的作者。');
   const changed=add || queryKey(target)!==accountKey(entries[i]);
   if (changed) {

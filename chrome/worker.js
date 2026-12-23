@@ -2,7 +2,7 @@ import {accounts, accountKey, packed, pending, retainedIgnored, changeAuthor, ne
 import {profileLink, displayName} from './identity.mjs';
 import { checkAccess, readInTab, receiveProfile } from './backup.mjs';
 import { buildState, classify } from './core.mjs';
-import { settings, nextWeek, nextAfterFailure } from './schedule.mjs';
+import { settings, nextWeek, nextAfterFailure, publicationRange } from './schedule.mjs';
 
 const TIMER = 'paper-check';
 const NOTICE = 'scholarwatch';
@@ -16,14 +16,14 @@ const checkingUsers = new Set();
 // Ignore remote data as code. The page reader can only return this profile's titles.
 chrome.storage.local.setAccessLevel?.({accessLevel:'TRUSTED_CONTEXTS'}).catch(()=>{});
 
-async function collect(target) {
+async function collect(target,range) {
   await checkAccess();
   if (await readerActive()) await chrome.offscreen.closeDocument();
   await chrome.offscreen.createDocument({
     url:'reader.html', reasons:['DOM_PARSER'], justification:'在本机解析 PubMed 的 XML 和 Scholar 公开主页的题名。'
   });
   try {
-    const response = await chrome.runtime.sendMessage({to:'reader', op:'collect',target});
+    const response = await chrome.runtime.sendMessage({to:'reader', op:'collect',target,range});
     if (!response?.data) throw new Error(response?.error || '未收到完整的文献数据');
     const data = response.data;
     if (!data.needsProfileTab) return data;
@@ -87,10 +87,11 @@ async function check(users=null) {
       await badge(entries,true);
       if (index) await new Promise(resolve=>setTimeout(resolve,500));
       try {
-        const data=await collect(target);
+        const range=publicationRange(target.period);
+        const data=await collect(target,range);
         const before=new Set(pending(entry).map(p=>p.pmid));
         const previous=entry.snapshot || {profile:profileLink(target),ignored:saved[target.user] || []};
-        const snapshot=buildState(previous,data,Date.now(),target);
+        const snapshot=buildState(previous,data,Date.now(),target,range);
         if (data.viaTab) snapshot.viaTab=true;
         Object.assign(entry,{snapshot,due:nextWeek(prefs),error:'',failures:0,failedAt:null});
         added+=pending(entry).filter(p=>!before.has(p.pmid)).length;

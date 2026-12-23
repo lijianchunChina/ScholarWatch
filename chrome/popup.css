@@ -117,3 +117,24 @@ body:has(#options:not([hidden])) #refresh{visibility:hidden}
 .onboarding #editor .formBody{max-height:355px}
 .onboarding #editor:has(#validation:not([hidden])) .formBody{max-height:300px}
 .full #intro{padding:5px 2px}
+
+#changePeriod{width:100%;border:0;border-radius:0;background:#edf6f2;border-bottom:1px solid var(--line);justify-content:flex-start;padding:9px 17px;gap:8px;font-size:12px}
+#changePeriod:hover{background:#e2f1ea}
+#changePeriod svg{width:16px;height:16px;flex-shrink:0}
+#periodText{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:500}
+.editPeriod{margin-left:auto;font-weight:650;white-space:nowrap}
+#paperPeriod{margin:0 0 8px;border-radius:9px;padding:9px 11px;background:#f0f7f4}
+#paperPeriod summary{color:var(--green);line-height:20px;list-style-type:disclosure-closed}
+#paperPeriod[open] summary{list-style-type:disclosure-open}
+#paperPeriod summary strong{font-size:13px;background:none}
+#periodBrief{float:right;font-size:12px;font-variant-numeric:tabular-nums}
+.periodChoices,.dateRow{display:flex;align-items:center;gap:7px;margin:10px 0}
+.periodChoices button{padding:5px 9px;font-size:12px}
+.periodChoices button:last-child{margin-left:auto}
+.dateRow label{flex:1;min-width:0}
+#paperPeriod label{display:block;color:var(--muted);font-size:12px}
+#paperPeriod input,#paperPeriod select{box-sizing:border-box;display:block;width:100%;min-width:0;min-height:33px;margin-top:4px;padding:5px 6px;background:white;border:1px solid #bed1c9;border-radius:7px;color:#182f2e;font:13px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+#paperPeriod #datePreview{margin:8px 0 0;line-height:1.4}
+#paperPeriod #datePreview.invalid{color:#962f18}
+body:not(.full) #results #list{max-height:284px}
+body:not(.full) #results:has(#selectBar:not([hidden])) #list{max-height:236px}

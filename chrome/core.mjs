@@ -1,3 +1,4 @@
+import {publicationRange} from './schedule.mjs';
 // Comparison and review state are independent of Chrome and the network.
 import {identity, profileLink, isTargetName, unitMatches, queryKey} from './identity.mjs';
 
@@ -132,10 +133,13 @@ export function classify(state = {}) {
   return buckets;
 }
 
-export function buildState(old, {source, papers, titles, limited}, now = Date.now(), target = undefined) {
+export function buildState(old, {source, papers, titles, limited}, now = Date.now(), target = undefined, range = undefined) {
   const config = identity(target);
   const profile = profileLink(config);
   const scope = queryKey(config);
+  // Use the same calendar dates as the reader, even if a job crosses midnight.
+  const period=range ?? (config.period ? publicationRange(config.period,now) :
+    {from:'2025-01-01',to:(new Date(now).getFullYear()+1)+'-12-31'});
   if (old?.profile !== profile) old = {};
   const sameScope = old.queryKey === scope;
   if (sameScope && titles.length < (old.profile_count ?? 0) * 0.8) {
@@ -185,11 +189,12 @@ export function buildState(old, {source, papers, titles, limited}, now = Date.no
   records.sort((a, b) => (b.pubdate || b.year || '').localeCompare(a.pubdate || a.year || ''));
   const warnings = [];
   if (limited) warnings.push('本次只能看到主页按年份排序的前 100 条，部分旧记录参考历史比对。');
-  if (source !== 'PubMed') warnings.push('PubMed 暂不可用，改用 Europe PMC 的 MED 记录，按卷期年检索。');
+  if (source !== 'PubMed') warnings.push('PubMed 暂不可用，改用 Europe PMC 的 MED 记录，发表日期口径可能与 PubMed 不同。');
   if (missing.length) warnings.push('上次部分记录未在本次检索中出现，未处理的候选仍保留供核对。');
   return {
     records, ignored: [...ignored], profile, queryKey: scope, profile_count: titles.length,
-    source, source_count: papers.length, start: 2025, end: date.getFullYear() + 1,
+    source, source_count: papers.length, start: Number(period.from.slice(0,4)), end: Number(period.to.slice(0,4)),
+    from: period.from, to: period.to,
     checked_at: stamp, warnings,
   };
 }

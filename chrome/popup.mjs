@@ -2,7 +2,7 @@ import {setupEditor} from './editor.mjs';
 import {accounts,accountKey,pending} from './accounts.mjs';
 import {displayName,profileLink,isTargetName,queryKey} from './identity.mjs';
 import {classify, addLink} from './core.mjs';
-import {settings} from './schedule.mjs';
+import {settings,periodLabel} from './schedule.mjs';
 
 const $ = id => document.getElementById(id);
 const el = (tag, text='', cls='') => {
@@ -23,7 +23,7 @@ const full = new URLSearchParams(location.search).has('full');
 if (full) document.body.classList.add('full');
 const form = $('timing');
 const fields = form.elements;
-let kind='pending', current={}, saving=false, lastNote, selectedEntry, currentTab='editor';
+let kind='pending', current={}, saving=false, refreshing=false, lastNote, selectedEntry, currentTab='editor';
 let onboarding=false;
 const tabKinds=document.querySelectorAll('[data-kind]');
 function note(text) {
@@ -34,7 +34,8 @@ function note(text) {
 }
 function card(p, busy, entry) {
   const item = el('article');
-  const meta = el('div', [p.pubdate || p.year, p.journal].filter(Boolean).join(' · '),'meta');
+  const published=p.onlineDate ? '在线 '+p.onlineDate+' · 卷期 '+p.pubdate : p.pubdate || p.year;
+  const meta = el('div', [published, p.journal].filter(Boolean).join(' · '),'meta');
   item.append(meta, el('h3',p.title_display));
   if (kind !== 'matched') {
     const by = el('div','','authors');
@@ -106,6 +107,7 @@ function show(state) {
   const busy=Boolean(state.startedAt);
   const checking=busy && (!state.checking || state.checking===target.user);
   const outdated=snapshot && snapshot.queryKey!==queryKey(target);
+  $('periodText').textContent=periodLabel(target.period);
   $('owner').href=profileLink(target);
   $('owner').textContent=displayName(target)+' ↗';
   $('owner').title=displayName(target)+' · 打开 Scholar 主页';
@@ -121,7 +123,7 @@ function show(state) {
   }));
   const prefs = settings(state.prefs);
   const groups = classify(snapshot);
-  $('refresh').disabled = busy || saving;
+  $('refresh').disabled = busy || saving || refreshing;
   $('refresh').querySelector('span').textContent = checking?'检查中':'立即检查';
   $('refresh').classList.toggle('busy',checking);
   for (const button of tabKinds) {
@@ -131,7 +133,7 @@ function show(state) {
   }
   const notices = (snapshot?.warnings ?? []).slice();
   if (outdated) notices.unshift('下方是修改前的结果，新条件核对成功后会替换。');
-  if (snapshot?.source_count===0 && !outdated) notices.push('当前条件未检索到论文，请核对英文署名和单位拼写。');
+  if (snapshot?.source_count===0 && !outdated) notices.push('当前范围内未检索到论文，请核对发表时间、署名和单位。');
   if (error && !checking) notices.unshift('检查未完成。'+error+(snapshot && !outdated?' 下方保留上次结果。':''));
   $('error').hidden = !notices.length;
   $('error').textContent = notices.join(' ');
@@ -151,8 +153,11 @@ function show(state) {
 }
 async function load() { show(await chrome.storage.local.get(null)); }
 async function send(request,onError=note) {
-  if (saving) return false;
-  saving = true; $('refresh').disabled = true; $('saveAuthor').disabled=true;
+  const check=request.op==='check';
+  if (saving || (check && refreshing)) {onError('请等待上一次操作完成。');return false;}
+  if (check) refreshing=true;
+  else {saving=true;$('saveAuthor').disabled=true;$('saveTimer').disabled=true;}
+  $('refresh').disabled=true;
   try {
     const reply = await chrome.runtime.sendMessage({to:'monitor',...request});
     if (!reply?.ok) throw new Error(reply?.error || '请稍后重试');
@@ -160,7 +165,11 @@ async function send(request,onError=note) {
   } catch (e) {
     onError(e.message);
     return false;
-  } finally { saving = false; $('saveAuthor').disabled=false; await load(); }
+  } finally {
+    if (check) refreshing=false;
+    else {saving=false;$('saveAuthor').disabled=false;$('saveTimer').disabled=false;}
+    await load();
+  }
 }
 function setSection(section) {
   currentTab=section;
@@ -191,9 +200,21 @@ function openOptions() {
   fields.time.value = prefs.time;
   fields.enabled.checked = prefs.enabled;
   fields.notify.checked = prefs.notify;
-  $('calendar').hidden = !prefs.enabled;
+  updateCalendar();
 }
-fields.enabled.onchange = () => { $('calendar').hidden = !fields.enabled.checked; };
+function updateCalendar() {
+  const paused=!fields.enabled.checked;
+  $('calendar').hidden=paused;
+  fields.time.disabled=paused;
+  fields.day.disabled=paused;
+  if (paused && !fields.time.value) fields.time.value=settings(current.prefs).time;
+}
+fields.enabled.onchange = updateCalendar;
+$('changePeriod').onclick=()=>{
+  openOptions();
+  $('paperPeriod').open=true;
+  $('editor').querySelector('.formBody').scrollTop=0;
+};
 $('prefs').onclick = () => $('options').hidden?openOptions():closeOptions();
 $('editorTab').onclick=()=>setSection('editor');
 $('timerTab').onclick=()=>setSection('timer');
@@ -204,9 +225,11 @@ $('who').onchange=async e=>{
 };
 form.onsubmit = async e => {
   e.preventDefault();
-  const prefs = settings({enabled:fields.enabled.checked, day:Number(fields.day.value),
-    time:fields.time.value, notify:fields.notify.checked});
-  if (await send({op:'settings',prefs})) {closeOptions('定时设置已保存');}
+  try {
+    const prefs = settings({enabled:fields.enabled.checked, day:Number(fields.day.value),
+      time:fields.time.value, notify:fields.notify.checked});
+    if (await send({op:'settings',prefs})) closeOptions('定时设置已保存');
+  } catch(err) {note(err.message);}
 };
 $('refresh').onclick = () => send({op:'check',user:selectedEntry?.target.user});
 for (const button of tabKinds) {

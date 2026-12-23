@@ -7,7 +7,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   const pulse = setInterval(() => {
     chrome.runtime.sendMessage({to:'monitor', op:'pulse'}).catch(() => {});
   }, 15000);
-  fetchAll({allowProfileTab:true,target:message.target}).then(data => respond({data}), error => respond({error: String(error.message || error)}))
+  fetchAll({allowProfileTab:true,target:message.target,range:message.range}).then(data => respond({data}), error => respond({error: String(error.message || error)}))
     .finally(() => clearInterval(pulse));
   return true;
 });
