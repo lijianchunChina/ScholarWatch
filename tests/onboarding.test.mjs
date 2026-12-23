@@ -39,7 +39,9 @@ test('a fresh popup stays local until the first valid profile is submitted, then
   await flush();
   assert.ok(!get('intro').hidden && !get('options').hidden && get('results').hidden);
   assert.ok(!get('owner').hasAttribute('href'));
-  assert.ok([...fields('editor')].every(e=>!e.value));
+  assert.ok(fields('editor').filter(e=>e.type==='text').every(e=>!e.value));
+  assert.equal(get('fromDate').value,'2025-01-01');
+  assert.equal(get('endMode').value,'nextYear');
   assert.equal(sent.length,0);
   fill(fields('names')[0],'Sky');
   fill(fields('names')[1],'Example');
@@ -64,6 +66,32 @@ test('a fresh popup stays local until the first valid profile is submitted, then
   await flush();
   assert.equal(sent[1].action,'edit');
   assert.deepEqual(state.target.units,['Cloud College','River School']);
+  get('changePeriod').click();
+  assert.equal(get('paperPeriod').open,true);
+  get('since2020').click();
+  assert.equal(get('saveAuthor').textContent,'保存并检查');
+  get('saveAuthor').click();await flush();
+  assert.deepEqual(state.target.period,{from:'2020-01-01',to:'today'});
+  assert.equal(get('periodText').textContent,'2020 年至今');
+  get('changePeriod').click();
+  assert.equal(get('fromDate').value,'2020-01-01');
+  assert.equal(get('endMode').value,'today');
+  fill(get('fromDate'),'2024-02-29');
+  fill(get('endMode'),'fixed');
+  assert.ok(!get('fixedEnd').hidden);
+  fill(get('toDate'),'2024-02-28');
+  get('saveAuthor').click();await flush();
+  assert.match(get('validation').textContent,/不能晚于/);
+  assert.equal(sent.length,3);
+  fill(get('toDate'),'2025-03-06');
+  get('saveAuthor').click();await flush();
+  assert.deepEqual(state.target.period,{from:'2024-02-29',to:'2025-03-06'});
+  get('changePeriod').click();
+  assert.equal(get('toDate').value,'2025-03-06');
+  get('resetPeriod').click();
+  get('saveAuthor').click();await flush();
+  assert.equal(state.target.period,undefined);
+  assert.equal(get('periodText').textContent,'2025 年初至明年底');
 });
 
 test('no fallback author, hidden links or injected query syntax',()=>{

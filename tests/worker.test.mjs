@@ -37,7 +37,8 @@ async function boot(t) {
       id, getURL:path => 'chrome-extension://' + id + '/' + path,
       onInstalled:event('install'), onStartup:event('startup'), onMessage:event('message'),
       async getContexts() { return env.reader ? [{}] : []; },
-      async sendMessage({to,op,target}) {
+      async sendMessage({to,op,target,range}) {
+        env.lastRange=range;
         assert.equal(to, 'reader');
         assert.equal(op, 'collect');
         assert.equal(env.reader, true);
@@ -160,4 +161,25 @@ test('selection, manual checks and review decisions stay tied to the intended pr
   assert.deepEqual(e.rows().map(row=>row.target.user), [second.user]);
   assert.equal(e.db.selected, second.user);
   assert.equal(pending(e.rows()[0]).length,1);
+});
+
+test('weekly checks move the end date while fixed dates and existing schedule survive edits',async t=>{
+  const e=await boot(t);
+  await e.add(first);
+  assert.deepEqual(e.lastRange,{from:'2025-01-01',to:'2031-12-31'});
+  await e.ok('ignore',{...scope(first),pmid:'101'});
+  const rolling={...first,period:{from:'2020-01-01',to:'today'}};
+  await e.ok('author',{action:'edit',...scope(first),target:rolling});
+  assert.deepEqual(e.lastRange,{from:'2020-01-01',to:'2030-01-08'});
+  assert.equal(e.db.snapshot.to,e.lastRange.to);
+  assert.equal(e.alarm.scheduledTime,monday);
+  assert.deepEqual(e.db.snapshot.ignored,['101']);
+  await e.fire();
+  assert.deepEqual(e.lastRange,{from:'2020-01-01',to:'2030-01-14'});
+  const fixed={...first,period:{from:'2022-01-15',to:'2023-12-19'}};
+  await e.ok('author',{action:'edit',...scope(rolling),target:fixed});
+  assert.deepEqual(e.lastRange,fixed.period);
+  await e.fire();
+  assert.deepEqual(e.lastRange,fixed.period);
+  assert.deepEqual(e.db.snapshot.ignored,['101']);
 });
